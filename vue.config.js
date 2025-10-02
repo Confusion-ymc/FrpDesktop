@@ -1,4 +1,9 @@
-const { defineConfig } = require('@vue/cli-service')
-module.exports = defineConfig({
-  transpileDependencies: true
-})
+module.exports = {
+  pluginOptions: {
+    electronBuilder: {
+      mainProcessFile: 'src/background.js',
+      mainProcessWatch: ['src/background.js'],
+      preload: 'src/preload.js'
+    }
+  }
+}
