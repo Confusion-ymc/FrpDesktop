@@ -234,7 +234,7 @@ async function handleGetLocalFrpcVersions() {
       .filter(f => f.startsWith('frpc_'))
       .map(f => {
         const match = f.match(/frpc_(\d+\.\d+\.\d+)/);
-        return match ? match[1] : null;
+        return  match ? 'v' + match[1] : null;
       })
       .filter(Boolean); // Remove null entries
     return { success: true, versions: versions };
@@ -246,7 +246,7 @@ async function handleGetLocalFrpcVersions() {
 
 // --- Test Handler ---
 async function handleTestIpc() {
-  console.log('handleTestIpc called in main process!');
+  console.log('[DEBUG] handleTestIpc called in main process!');
   return { success: true, message: 'IPC test successful!' };
 }
 
