@@ -23,12 +23,24 @@
       <div class="settings-card">
         <h2>Services</h2>
         <div v-for="(service, index) in config.services" :key="index" class="service-item">
-          <input v-model="service.name" placeholder="Proxy Name (e.g., ssh)" :disabled="isRunning" />
-          <input v-model="service.local_host" placeholder="Local IP (e.g., 127.0.0.1)" :disabled="isRunning" />
-          <input v-model.number="service.local_port" type="number" placeholder="Local Port (e.g., 22)"
-            :disabled="isRunning" />
-          <input v-model.number="service.remote_port" type="number" placeholder="Remote Port (e.g., 6000)"
-            :disabled="isRunning" />
+          <div class="form-field">
+            <label>Name: </label>
+            <input v-model="service.name" placeholder="Proxy Name (e.g., ssh)" :disabled="isRunning" />
+          </div>
+          <div class="form-field">
+            <label>Local IP: </label>
+            <input v-model="service.local_host" placeholder="Local IP (e.g., 127.0.0.1)" :disabled="isRunning" />
+          </div>
+          <div class="form-field">
+            <label>Local Port: </label>
+            <input v-model.number="service.local_port" type="number" placeholder="Local Port (e.g., 22)"
+                   :disabled="isRunning" />
+          </div>
+          <div class="form-field">
+            <label>Remote Port: </label>
+            <input v-model.number="service.remote_port" type="number" placeholder="Remote Port (e.g., 6000)"
+                   :disabled="isRunning" />
+          </div>
           <el-button @click="removeService(index)" :disabled="isRunning" type="danger">x</el-button>
         </div>
         <el-button @click="addService" :disabled="isRunning" type="primary" plain>+ Add Service</el-button>
@@ -76,7 +88,7 @@
 
 <script setup>
 import { ref, reactive, computed, watch, onMounted, nextTick } from 'vue';
-import { AnsiUp } from 'ansi_up';
+import AnsiUp from 'ansi_up';
 import { ElMessage } from 'element-plus';
 
 // Template refs
@@ -368,8 +380,8 @@ html {
 
 .column-right {
   width: 50%;
-  background-color: #1d1f21;
-  color: #c5c8c6;
+  background-color: #ffffff;
+  color: #000000;
 }
 
 .settings-card {

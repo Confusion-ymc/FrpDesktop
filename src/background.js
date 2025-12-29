@@ -1,21 +1,17 @@
 'use strict'
 
 import { app, protocol, BrowserWindow, ipcMain } from 'electron'
-import { createProtocol } from 'vue-cli-plugin-electron-builder/lib'
-import installExtension, { VUEJS3_DEVTOOLS } from 'electron-devtools-installer'
 import axios from 'axios'
 import path from 'path'
 import os from 'os'
-import fs from 'fs/promises'
+import fs from 'fs'
 import decompress from 'decompress'
-import Store from 'electron-store'
-
-const store = new Store();
+let store;
 import { spawn } from 'child_process';
 
 let frpcProcess = null;
 let frpcPid = null;
-const isDevelopment = process.env.NODE_ENV !== 'production'
+const isDevelopment = !!process.env.VITE_DEV_SERVER_URL
 
 // --- IPC Handlers ---
 
@@ -67,8 +63,8 @@ async function handleDownloadVersion(event, { url, fileName }) {
 
   try {
     // Ensure directories exist
-    await fs.mkdir(tempDir, { recursive: true });
-    await fs.mkdir(binDir, { recursive: true });
+    await fs.promises.mkdir(tempDir, { recursive: true });
+    await fs.promises.mkdir(binDir, { recursive: true });
 
     // Download the file
     console.log(`Downloading to ${downloadPath}...`);
@@ -92,7 +88,7 @@ async function handleDownloadVersion(event, { url, fileName }) {
         }
       },
     });
-    await fs.writeFile(downloadPath, response.data);
+    await fs.promises.writeFile(downloadPath, response.data);
     console.log('Download complete.');
 
     // Decompress the archive
@@ -123,8 +119,8 @@ async function handleDownloadVersion(event, { url, fileName }) {
     const match = fileName.match(/frp_(\d+\.\d+\.\d+)_/);
     const version = (match && match[1]) ? match[1] : 'unknown';
     const finalFrpcPath = path.join(binDir, `frpc_${version}`);
-    await fs.rename(frpcPath, finalFrpcPath);
-    await fs.chmod(finalFrpcPath, 0o755); // Make it executable
+    await fs.promises.rename(frpcPath, finalFrpcPath);
+    await fs.promises.chmod(finalFrpcPath, 0o755); // Make it executable
     // Store the current frpc version
     store.set('current_frpc_version', version);
     store.set('current_frpc_path', finalFrpcPath);
@@ -132,14 +128,14 @@ async function handleDownloadVersion(event, { url, fileName }) {
     console.log(`Stored current_frpc_path: ${finalFrpcPath}`);
 
     // Cleanup
-    await fs.rm(tempDir, { recursive: true, force: true });
+    await fs.promises.rm(tempDir, { recursive: true, force: true });
     console.log('Cleanup complete.');
 
     return { success: true, path: finalFrpcPath, version: version };
   } catch (error) {
     console.error(`Failed to download and setup ${fileName}:`, error.message);
     // Cleanup on error as well
-    await fs.rm(tempDir, { recursive: true, force: true }).catch(e => console.error('Cleanup failed on error:', e));
+    await fs.promises.rm(tempDir, { recursive: true, force: true }).catch(e => console.error('Cleanup failed on error:', e));
     return { success: false, error: error.message };
   }
 }
@@ -211,7 +207,7 @@ async function handleFindFrpcPath() {
     const binDir = path.join(app.getPath('userData'), 'bin');
     // Ensure the bin directory exists before trying to read it.
     await fs.mkdir(binDir, { recursive: true });
-    const files = await fs.readdir(binDir);
+    const files = await fs.promises.readdir(binDir);
     // Find the latest version by sorting
     const frpcFile = files.filter(f => f.startsWith('frpc_')).sort().pop();
     if (frpcFile) {
@@ -229,7 +225,7 @@ async function handleGetLocalFrpcVersions() {
   try {
     const binDir = path.join(app.getPath('userData'), 'bin');
     await fs.mkdir(binDir, { recursive: true }); // Ensure bin directory exists
-    const files = await fs.readdir(binDir);
+    const files = await fs.promises.readdir(binDir);
     const versions = files
       .filter(f => f.startsWith('frpc_'))
       .map(f => {
@@ -281,7 +277,7 @@ async function handleStartFrpc(event, { configData, frpcPath }) {
     const configPath = path.join(userDataPath, 'frpc_config.toml');
     const tomlConfig = generateTomlConfig(configData);
     console.log('[DEBUG] Generated TOML config:\n', tomlConfig);
-    await fs.writeFile(configPath, tomlConfig);
+    await fs.promises.writeFile(configPath, tomlConfig);
 
     win.webContents.send('frpc-log', 'Generated config:\n' + tomlConfig + '\n---\n');
     win.webContents.send('frpc-log', 'Starting frpc process...\n');
@@ -352,6 +348,7 @@ async function createWindow() {
     width: 800,
     height: 600,
     webPreferences: {
+      webSecurity: false,
       // Manually path to preload script, as plugin env var is unreliable.
       preload: path.join(__dirname, 'preload.js'),
       nodeIntegration: false,
@@ -359,14 +356,25 @@ async function createWindow() {
     }
   })
 
-  if (process.env.WEBPACK_DEV_SERVER_URL) {
+  win.webContents.openDevTools(); // MOVED HERE
+
+  win.webContents.on('did-fail-load', (event, errorCode, errorDescription, validatedURL) => {
+    console.error(`ERROR: Failed to load URL: ${validatedURL}. Error ${errorCode}: ${errorDescription}`);
+  });
+
+  const VITE_DEV_SERVER_URL = process.env['VITE_DEV_SERVER_URL']
+
+  if (VITE_DEV_SERVER_URL) {
     // Load the url of the dev server if in development mode
-    await win.loadURL(process.env.WEBPACK_DEV_SERVER_URL)
-    if (!process.env.IS_TEST) win.webContents.openDevTools()
+    await win.loadURL(VITE_DEV_SERVER_URL)
   } else {
-    createProtocol('app')
     // Load the index.html when not in development
-    win.loadURL('app://./index.html')
+    const indexPath = path.join(__dirname, '../dist/index.html');
+    // Use local require to get sync fs method and avoid import conflicts
+    if (!require('fs').existsSync(indexPath)) {
+      throw new Error(`Could not find index.html at path: ${indexPath}`);
+    }
+    win.loadFile(indexPath);
   }
 }
 
@@ -389,9 +397,13 @@ app.on('activate', () => {
 // initialization and is ready to create browser windows.
 // Some APIs can only be used after this event occurs.
 app.on('ready', async () => {
+  const { default: Store } = await import('electron-store');
+  store = new Store();
+
   if (isDevelopment && !process.env.IS_TEST) {
     // Install Vue Devtools
     try {
+      const { default: installExtension, VUEJS3_DEVTOOLS } = require('electron-devtools-installer');
       await installExtension(VUEJS3_DEVTOOLS)
     } catch (e) {
       console.error('Vue Devtools failed to install:', e.toString())
