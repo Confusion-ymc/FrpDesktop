@@ -356,7 +356,6 @@ async function createWindow() {
     }
   })
 
-  win.webContents.openDevTools(); // MOVED HERE
 
   win.webContents.on('did-fail-load', (event, errorCode, errorDescription, validatedURL) => {
     console.error(`ERROR: Failed to load URL: ${validatedURL}. Error ${errorCode}: ${errorDescription}`);
